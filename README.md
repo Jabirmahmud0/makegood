@@ -18,7 +18,7 @@ Plain, tested code decides who was affected and how much they are owed. AI does 
 
 ## Plan
 
-- [ ] M0: Foundation
+- [x] M0: Foundation
 - [ ] M1: Core engine
 - [ ] M2: Store simulator
 - [ ] M3: Database and worker
@@ -27,3 +27,20 @@ Plain, tested code decides who was affected and how much they are owed. AI does 
 - [ ] M6: Agent demo and v1 launch
 
 Read the [product requirements](docs/PRD.md) and the [step-by-step build plan](docs/BUILD_PLAN.md).
+
+## Development
+
+```bash
+pnpm install
+pnpm lint
+pnpm typecheck
+pnpm test
+```
+
+## Contributing
+
+Contributions are welcome. Read the [contribution guide](CONTRIBUTING.md) before opening a pull request.
+
+## License
+
+Makegood is licensed under the [Apache-2.0 License](LICENSE).
