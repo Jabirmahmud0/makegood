@@ -12,4 +12,11 @@ export {
   type CurrencyCode,
   type Money,
 } from "./money.js";
+export {
+  applyBasisPoints,
+  BASIS_POINTS_PER_HUNDRED_PERCENT,
+  createBasisPoints,
+  divideRoundHalfUp,
+  type BasisPoints,
+} from "./percentage.js";
 export { createUtcTimeRange, isWithinUtcTimeRange, type UtcTimeRange } from "./time-range.js";
