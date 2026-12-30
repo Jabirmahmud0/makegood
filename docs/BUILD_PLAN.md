@@ -83,7 +83,7 @@ Rounding: 22.5 cents becomes 23 cents. In Japanese yen, which has no decimals, 1
 
 The answer key must be written separately from `packages/core`. If the simulator uses the engine to work out the answers, the test proves nothing.
 
-**Post on LinkedIn after 2.7.** Before starting M4, finish the 10 conversations in section 14 of the PRD.
+**Post on LinkedIn after 2.7.**
 
 ## M3: Database and worker
 
