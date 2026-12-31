@@ -19,4 +19,12 @@ export {
   divideRoundHalfUp,
   type BasisPoints,
 } from "./percentage.js";
+export {
+  buildPriceHistory,
+  ConflictingPriceChangeError,
+  getPriceIntervalAt,
+  type PriceChange,
+  type PriceInterval,
+  type PriceSnapshot,
+} from "./price-history.js";
 export { createUtcTimeRange, isWithinUtcTimeRange, type UtcTimeRange } from "./time-range.js";
