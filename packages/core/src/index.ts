@@ -53,4 +53,10 @@ export {
   type PriceSnapshot,
   type UncertainPriceChange,
 } from "./price-history.js";
+export {
+  calculateLineRefund,
+  type LineRefundInput,
+  type LineRefundResult,
+  type PriceMistakeKind,
+} from "./refund-amount.js";
 export { createUtcTimeRange, isWithinUtcTimeRange, type UtcTimeRange } from "./time-range.js";
