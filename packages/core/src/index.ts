@@ -8,6 +8,15 @@ export {
   type ExposureWindowPosition,
 } from "./exposure-window.js";
 export {
+  matchOrderLine,
+  matchOrderLines,
+  type MatchConfidence,
+  type MatchEvidence,
+  type MatchReasonCode,
+  type OrderLineInput,
+  type OrderLineMatchResult,
+} from "./match-order-lines.js";
+export {
   addMoney,
   compareMoney,
   createMoney,

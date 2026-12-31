@@ -183,7 +183,8 @@ describe("Money", () => {
           const b = createMoney(y, currency);
 
           expect(compareMoney(a, a)).toBe(0);
-          expect(compareMoney(a, b)).toBe(-compareMoney(b, a));
+          const reversed = compareMoney(b, a);
+          expect(compareMoney(a, b)).toBe(reversed === 0 ? 0 : -reversed);
 
           const lo = minMoney(a, b);
           const hi = maxMoney(a, b);
