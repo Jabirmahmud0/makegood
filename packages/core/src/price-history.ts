@@ -1,5 +1,5 @@
 import { createMoney, CurrencyMismatchError, isEqualMoney, type Money } from "./money.js";
-import { createUtcTimeRange, isWithinUtcTimeRange } from "./time-range.js";
+import { createUtcTimeRange, isWithinUtcTimeRange, type UtcTimeRange } from "./time-range.js";
 
 export interface PriceSnapshot {
   readonly variantId: string;
@@ -8,25 +8,75 @@ export interface PriceSnapshot {
   readonly capturedAtMs: number;
 }
 
-export interface PriceChange {
+/**
+ * Earliest and latest possible UTC epoch milliseconds for a price transition.
+ * When exact, earliestMs === latestMs.
+ */
+export interface ChangeTimeBounds {
+  readonly earliestMs: number;
+  readonly latestMs: number;
+}
+
+/**
+ * A half-open UTC range [startMs, endMs) that may be open-ended (endMs === null).
+ */
+export interface OpenEndedUtcTimeRange {
+  readonly startMs: number;
+  readonly endMs: number | null;
+}
+
+export interface ExactPriceChange {
   readonly id?: string;
   readonly variantId: string;
   readonly newPrice: Money;
   /** Exact UTC epoch milliseconds when this price took effect. */
   readonly changedAtMs: number;
+  readonly earliestChangedAtMs?: never;
+  readonly latestChangedAtMs?: never;
   readonly source?: string;
 }
 
+export interface UncertainPriceChange {
+  readonly id?: string;
+  readonly variantId: string;
+  readonly newPrice: Money;
+  readonly changedAtMs?: never;
+  /** Earliest UTC epoch milliseconds when this change could have happened. */
+  readonly earliestChangedAtMs: number;
+  /** Latest UTC epoch milliseconds when this change was observed / must have happened. */
+  readonly latestChangedAtMs: number;
+  readonly source?: string;
+}
+
+export type PriceChange = ExactPriceChange | UncertainPriceChange;
+
 /**
- * A half-open UTC interval [validFromMs, validToMs) during which a variant had `price`.
- * `validToMs === null` means the interval is still active.
+ * A price interval with explicit start/end uncertainty bounds and its derived
+ * certain and uncertain half-open UTC parts.
  */
 export interface PriceInterval {
   readonly variantId: string;
   readonly price: Money;
-  readonly validFromMs: number;
-  readonly validToMs: number | null;
+  readonly validFrom: ChangeTimeBounds;
+  readonly validTo: ChangeTimeBounds | null;
+  /**
+   * Half-open UTC range when this price was certainly live, or null when start
+   * and end uncertainties overlap so no single instant was certain.
+   */
+  readonly certainRange: OpenEndedUtcTimeRange | null;
+  /**
+   * Disjoint, chronologically ordered half-open UTC ranges where this price
+   * may have been live due to uncertain change times.
+   */
+  readonly uncertainRanges: readonly UtcTimeRange[];
   readonly sourceChangeId: string | null;
+}
+
+export type IntervalCertainty = "certain" | "uncertain" | "outside";
+
+export interface PriceIntervalMatch {
+  readonly interval: PriceInterval;
+  readonly certainty: "certain" | "uncertain";
 }
 
 export class ConflictingPriceChangeError extends Error {
@@ -75,11 +125,94 @@ function compareOptionalIds(left: string | undefined, right: string | undefined)
   return left < right ? -1 : 1;
 }
 
+function extractChangeBounds(change: PriceChange): ChangeTimeBounds {
+  if (change.changedAtMs !== undefined) {
+    assertValidTimestamp(change.changedAtMs, "change.changedAtMs");
+    return { earliestMs: change.changedAtMs, latestMs: change.changedAtMs };
+  }
+
+  assertValidTimestamp(change.earliestChangedAtMs, "change.earliestChangedAtMs");
+  assertValidTimestamp(change.latestChangedAtMs, "change.latestChangedAtMs");
+
+  if (change.earliestChangedAtMs > change.latestChangedAtMs) {
+    throw new RangeError(
+      `change.earliestChangedAtMs (${String(change.earliestChangedAtMs)}) must be less than or equal to change.latestChangedAtMs (${String(change.latestChangedAtMs)})`,
+    );
+  }
+
+  return { earliestMs: change.earliestChangedAtMs, latestMs: change.latestChangedAtMs };
+}
+
+function deriveIntervalParts(
+  validFrom: ChangeTimeBounds,
+  validTo: ChangeTimeBounds | null,
+): {
+  readonly certainRange: OpenEndedUtcTimeRange | null;
+  readonly uncertainRanges: readonly UtcTimeRange[];
+} {
+  if (validTo === null) {
+    const uncertainRanges: UtcTimeRange[] = [];
+    if (validFrom.earliestMs < validFrom.latestMs) {
+      uncertainRanges.push(createUtcTimeRange(validFrom.earliestMs, validFrom.latestMs));
+    }
+    return {
+      certainRange: { startMs: validFrom.latestMs, endMs: null },
+      uncertainRanges,
+    };
+  }
+
+  // If the start could be as late as (or later than) the earliest possible end,
+  // no instant is guaranteed to fall inside this interval.
+  if (validFrom.latestMs >= validTo.earliestMs) {
+    const uncertainRanges: UtcTimeRange[] = [];
+    if (validFrom.earliestMs < validTo.latestMs) {
+      uncertainRanges.push(createUtcTimeRange(validFrom.earliestMs, validTo.latestMs));
+    }
+    return {
+      certainRange: null,
+      uncertainRanges,
+    };
+  }
+
+  const uncertainRanges: UtcTimeRange[] = [];
+  if (validFrom.earliestMs < validFrom.latestMs) {
+    uncertainRanges.push(createUtcTimeRange(validFrom.earliestMs, validFrom.latestMs));
+  }
+  if (validTo.earliestMs < validTo.latestMs) {
+    uncertainRanges.push(createUtcTimeRange(validTo.earliestMs, validTo.latestMs));
+  }
+
+  return {
+    certainRange: { startMs: validFrom.latestMs, endMs: validTo.earliestMs },
+    uncertainRanges,
+  };
+}
+
+function createPriceInterval(
+  variantId: string,
+  price: Money,
+  validFrom: ChangeTimeBounds,
+  validTo: ChangeTimeBounds | null,
+  sourceChangeId: string | null,
+): PriceInterval {
+  const { certainRange, uncertainRanges } = deriveIntervalParts(validFrom, validTo);
+  return {
+    variantId,
+    price,
+    validFrom,
+    validTo,
+    certainRange,
+    uncertainRanges,
+    sourceChangeId,
+  };
+}
+
 interface NormalizedChange {
   readonly id: string | undefined;
   readonly variantId: string;
   readonly newPrice: Money;
-  readonly changedAtMs: number;
+  readonly earliestMs: number;
+  readonly latestMs: number;
 }
 
 function validateAndNormalizeChanges(
@@ -98,7 +231,7 @@ function validateAndNormalizeChanges(
       );
     }
 
-    assertValidTimestamp(change.changedAtMs, "change.changedAtMs");
+    const bounds = extractChangeBounds(change);
     const validPrice = assertNonNegativePrice(change.newPrice, "change.newPrice");
     if (validPrice.currency !== snapshotPrice.currency) {
       throw new CurrencyMismatchError(snapshotPrice.currency, validPrice.currency);
@@ -112,19 +245,21 @@ function validateAndNormalizeChanges(
       id: change.id,
       variantId: change.variantId,
       newPrice: validPrice,
-      changedAtMs: change.changedAtMs,
+      earliestMs: bounds.earliestMs,
+      latestMs: bounds.latestMs,
     };
 
     if (entry.id !== undefined) {
       const existing = seenById.get(entry.id);
       if (existing !== undefined) {
         if (
-          existing.changedAtMs !== entry.changedAtMs ||
+          existing.earliestMs !== entry.earliestMs ||
+          existing.latestMs !== entry.latestMs ||
           !isEqualMoney(existing.newPrice, entry.newPrice)
         ) {
           throw new ConflictingPriceChangeError(
             snapshot.variantId,
-            entry.changedAtMs,
+            entry.latestMs,
             `Conflicting price changes share id "${entry.id}"`,
           );
         }
@@ -140,8 +275,8 @@ function validateAndNormalizeChanges(
 }
 
 /**
- * Builds contiguous, non-overlapping half-open price intervals from a baseline snapshot
- * and an arbitrary (possibly unsorted or duplicated) list of price changes.
+ * Builds price intervals from a baseline snapshot and a list of exact or uncertain
+ * price changes. Arrival order and duplicate deliveries do not affect the result.
  */
 export function buildPriceHistory(
   snapshot: PriceSnapshot,
@@ -153,13 +288,24 @@ export function buildPriceHistory(
 
   const normalized = validateAndNormalizeChanges(snapshot, snapshotPrice, changes);
 
-  // Changes strictly before the snapshot predate our baseline; including them would
-  // fabricate a transition at snapshot.capturedAtMs when the real change time is unknown.
+  // Changes that finished strictly before the snapshot predate our baseline;
+  // including them would fabricate a transition at snapshot.capturedAtMs.
   const relevant = normalized
-    .filter((change) => change.changedAtMs >= snapshot.capturedAtMs)
+    .filter((change) => change.latestMs >= snapshot.capturedAtMs)
+    .map((change) => ({
+      ...change,
+      // Because the snapshot establishes the price at capturedAtMs, any later transition
+      // away from the snapshot cannot start before capturedAtMs.
+      earliestMs: Math.max(change.earliestMs, snapshot.capturedAtMs),
+    }))
     .sort((left, right) => {
-      if (left.changedAtMs !== right.changedAtMs) {
-        return left.changedAtMs - right.changedAtMs;
+      if (left.latestMs !== right.latestMs) {
+        return left.latestMs - right.latestMs;
+      }
+      // Prefer the tighter lower bound (larger earliestMs) first so an exact webhook
+      // takes precedence over a broader scheduled check observed at the same instant.
+      if (left.earliestMs !== right.earliestMs) {
+        return right.earliestMs - left.earliestMs;
       }
       const idOrder = compareOptionalIds(left.id, right.id);
       if (idOrder !== 0) {
@@ -168,27 +314,27 @@ export function buildPriceHistory(
       return left.newPrice.amount - right.newPrice.amount;
     });
 
-  // Deduplicate simultaneous identical changes and reject simultaneous conflicting prices.
+  // Deduplicate changes with the same observation time and price; reject conflicts.
   const deduplicated: NormalizedChange[] = [];
   for (const change of relevant) {
     if (
-      change.changedAtMs === snapshot.capturedAtMs &&
+      change.latestMs === snapshot.capturedAtMs &&
       !isEqualMoney(change.newPrice, snapshotPrice)
     ) {
       throw new ConflictingPriceChangeError(
         snapshot.variantId,
-        change.changedAtMs,
-        `Change at snapshot time ${String(change.changedAtMs)} conflicts with snapshot price`,
+        change.latestMs,
+        `Change at snapshot time ${String(change.latestMs)} conflicts with snapshot price`,
       );
     }
 
     const previous = deduplicated[deduplicated.length - 1];
-    if (previous !== undefined && previous.changedAtMs === change.changedAtMs) {
+    if (previous !== undefined && previous.latestMs === change.latestMs) {
       if (!isEqualMoney(previous.newPrice, change.newPrice)) {
         throw new ConflictingPriceChangeError(
           snapshot.variantId,
-          change.changedAtMs,
-          `Conflicting price changes at timestamp ${String(change.changedAtMs)}`,
+          change.latestMs,
+          `Conflicting price changes at timestamp ${String(change.latestMs)}`,
         );
       }
       continue;
@@ -198,13 +344,13 @@ export function buildPriceHistory(
   }
 
   const intervals: PriceInterval[] = [
-    {
-      variantId: snapshot.variantId,
-      price: snapshotPrice,
-      validFromMs: snapshot.capturedAtMs,
-      validToMs: null,
-      sourceChangeId: null,
-    },
+    createPriceInterval(
+      snapshot.variantId,
+      snapshotPrice,
+      { earliestMs: snapshot.capturedAtMs, latestMs: snapshot.capturedAtMs },
+      null,
+      null,
+    ),
   ];
 
   for (const change of deduplicated) {
@@ -213,32 +359,75 @@ export function buildPriceHistory(
       continue;
     }
 
-    // Ignore redundant changes that keep the active price unchanged.
+    // Ignore redundant observations that keep the active price unchanged.
     if (isEqualMoney(current.price, change.newPrice)) {
       continue;
     }
 
-    intervals[intervals.length - 1] = {
-      ...current,
-      validToMs: change.changedAtMs,
+    // A subsequent change cannot occur before the previous interval's earliest start.
+    const transitionBounds: ChangeTimeBounds = {
+      earliestMs: Math.max(change.earliestMs, current.validFrom.earliestMs),
+      latestMs: change.latestMs,
     };
 
-    intervals.push({
-      variantId: snapshot.variantId,
-      price: change.newPrice,
-      validFromMs: change.changedAtMs,
-      validToMs: null,
-      sourceChangeId: change.id ?? null,
-    });
+    intervals[intervals.length - 1] = createPriceInterval(
+      current.variantId,
+      current.price,
+      current.validFrom,
+      transitionBounds,
+      current.sourceChangeId,
+    );
+
+    intervals.push(
+      createPriceInterval(
+        snapshot.variantId,
+        change.newPrice,
+        transitionBounds,
+        null,
+        change.id ?? null,
+      ),
+    );
   }
 
   return intervals;
 }
 
+function isWithinOpenEndedRange(range: OpenEndedUtcTimeRange, timestampMs: number): boolean {
+  if (range.endMs === null) {
+    return timestampMs >= range.startMs;
+  }
+  return isWithinUtcTimeRange(createUtcTimeRange(range.startMs, range.endMs), timestampMs);
+}
+
 /**
- * Finds the active price interval at a UTC timestamp.
- * Closed intervals use half-open [validFromMs, validToMs) bounds;
- * the final open interval matches any timestampMs >= validFromMs.
+ * Classifies whether an interval was certainly live, possibly live (uncertain),
+ * or not live at a UTC timestamp.
+ */
+export function getIntervalCertaintyAt(
+  interval: PriceInterval,
+  timestampMs: number,
+): IntervalCertainty {
+  assertValidTimestamp(timestampMs, "timestampMs");
+
+  if (
+    interval.certainRange !== null &&
+    isWithinOpenEndedRange(interval.certainRange, timestampMs)
+  ) {
+    return "certain";
+  }
+
+  for (const uncertainRange of interval.uncertainRanges) {
+    if (isWithinUtcTimeRange(uncertainRange, timestampMs)) {
+      return "uncertain";
+    }
+  }
+
+  return "outside";
+}
+
+/**
+ * Returns the unique interval that was certainly live at a UTC timestamp,
+ * or undefined if the timestamp predates history or falls inside an uncertain transition.
  */
 export function getPriceIntervalAt(
   intervals: readonly PriceInterval[],
@@ -247,18 +436,29 @@ export function getPriceIntervalAt(
   assertValidTimestamp(timestampMs, "timestampMs");
 
   for (const interval of intervals) {
-    if (interval.validToMs === null) {
-      if (timestampMs >= interval.validFromMs) {
-        return interval;
-      }
-      continue;
-    }
-
-    const range = createUtcTimeRange(interval.validFromMs, interval.validToMs);
-    if (isWithinUtcTimeRange(range, timestampMs)) {
+    if (getIntervalCertaintyAt(interval, timestampMs) === "certain") {
       return interval;
     }
   }
 
   return undefined;
+}
+
+/**
+ * Returns all intervals that were certainly or possibly live at a UTC timestamp.
+ */
+export function getPossiblePriceIntervalsAt(
+  intervals: readonly PriceInterval[],
+  timestampMs: number,
+): readonly PriceIntervalMatch[] {
+  assertValidTimestamp(timestampMs, "timestampMs");
+
+  const matches: PriceIntervalMatch[] = [];
+  for (const interval of intervals) {
+    const certainty = getIntervalCertaintyAt(interval, timestampMs);
+    if (certainty !== "outside") {
+      matches.push({ interval, certainty });
+    }
+  }
+  return matches;
 }

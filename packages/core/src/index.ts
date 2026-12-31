@@ -22,9 +22,17 @@ export {
 export {
   buildPriceHistory,
   ConflictingPriceChangeError,
+  getIntervalCertaintyAt,
+  getPossiblePriceIntervalsAt,
   getPriceIntervalAt,
+  type ChangeTimeBounds,
+  type ExactPriceChange,
+  type IntervalCertainty,
+  type OpenEndedUtcTimeRange,
   type PriceChange,
   type PriceInterval,
+  type PriceIntervalMatch,
   type PriceSnapshot,
+  type UncertainPriceChange,
 } from "./price-history.js";
 export { createUtcTimeRange, isWithinUtcTimeRange, type UtcTimeRange } from "./time-range.js";
