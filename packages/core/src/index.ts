@@ -1,4 +1,13 @@
 export {
+  calculateExposureWindows,
+  classifyTimestampInExposureWindow,
+  DEFAULT_GRACE_PERIOD_MS,
+  isExposureWindowMonitoringComplete,
+  type ExposureWindow,
+  type ExposureWindowOptions,
+  type ExposureWindowPosition,
+} from "./exposure-window.js";
+export {
   addMoney,
   compareMoney,
   createMoney,
