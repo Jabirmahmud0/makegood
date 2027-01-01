@@ -8,3 +8,6 @@ pnpm-lock.yaml
 
 # Keep hand-formatted Markdown docs and tables untouched by Prettier.
 *.md
+
+# Generated Drizzle SQL migrations and journal metadata.
+packages/db/drizzle/
