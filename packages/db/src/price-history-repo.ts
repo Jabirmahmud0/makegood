@@ -314,6 +314,18 @@ export async function recordPriceChanges(
       if (inserted.length > 0) {
         insertedCount += 1;
         touchedVariants.add(input.variantId);
+      } else {
+        // Ensure a primary-key collision with another store's change never silently drops a write.
+        const existingById = await tx
+          .select({ storeId: changes.storeId })
+          .from(changes)
+          .where(eq(changes.id, input.id))
+          .limit(1);
+        if (existingById[0] !== undefined && existingById[0].storeId !== storeId) {
+          throw new RangeError(
+            `Change id "${input.id}" conflicts with an existing record from another store`,
+          );
+        }
       }
     }
 
