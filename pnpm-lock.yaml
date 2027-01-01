@@ -35,6 +35,8 @@ importers:
 
   packages/core: {}
 
+  packages/simulator: {}
+
 packages:
 
   '@cacheable/memory@2.2.2':
