@@ -35,7 +35,11 @@ importers:
 
   packages/core: {}
 
-  packages/simulator: {}
+  packages/simulator:
+    dependencies:
+      '@makegood/core':
+        specifier: workspace:*
+        version: link:../core
 
 packages:
 

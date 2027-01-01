@@ -1,4 +1,20 @@
 export {
+  compareEngineOutcomeToAnswerKey,
+  evaluateScenarioAccuracy,
+  evaluateScenarioSuite,
+  runCoreEngineOnScenario,
+  type AccuracyMetrics,
+  type AccuracyReport,
+  type AccuracySuiteReport,
+  type ConfidenceDiscrepancy,
+  type EngineLineOutcome,
+  type EngineOrderOutcome,
+  type EngineScenarioOutcome,
+  type FalseMatchedOrderDiscrepancy,
+  type MissedOrderDiscrepancy,
+  type WrongAmountDiscrepancy,
+} from "./accuracy-report.js";
+export {
   generateCatalog,
   type CatalogOptions,
   type SimulatedCatalog,
