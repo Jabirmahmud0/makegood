@@ -55,6 +55,7 @@ export {
 } from "./price-history.js";
 export {
   calculateLineRefund,
+  calculateOrderRefund,
   type AddedAtCheckoutTax,
   type FixedAmountDiscount,
   type FreeShippingDiscount,
@@ -63,6 +64,8 @@ export {
   type LineRefundInput,
   type LineRefundResult,
   type LineTax,
+  type OrderRefundInput,
+  type OrderRefundResult,
   type PercentageDiscount,
   type PriceMistakeKind,
 } from "./refund-amount.js";
