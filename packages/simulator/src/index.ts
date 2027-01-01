@@ -20,3 +20,21 @@ export {
   type UnitPriceResolver,
 } from "./orders.js";
 export { createSeededRandom, type RandomSeed, type SeededRandom } from "./random.js";
+export {
+  createOverchargeScenario,
+  createUnderchargeScenario,
+  DEFAULT_SCENARIO_GRACE_PERIOD_MS,
+  DEFAULT_SCENARIO_SNAPSHOT_AT_MS,
+  type BaseScenarioOptions,
+  type ExpectedConfidence,
+  type ExpectedLineAnswer,
+  type ExpectedOrderAnswer,
+  type OverchargeScenarioOptions,
+  type ScenarioAnswerKey,
+  type ScenarioAnswerSummary,
+  type ScenarioKind,
+  type SimulatedPriceChange,
+  type SimulatedPriceSnapshot,
+  type SimulatedScenario,
+  type UnderchargeScenarioOptions,
+} from "./scenarios.js";
