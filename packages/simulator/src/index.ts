@@ -7,6 +7,12 @@ export {
   type SimulatedVariant,
 } from "./catalog.js";
 export {
+  createMessyScenario,
+  type MessyDeliveryStats,
+  type MessyScenario,
+  type MessyScenarioOptions,
+} from "./messy-scenarios.js";
+export {
   generateOrders,
   type OrderGeneratorOptions,
   type SimulatedDiscount,
@@ -21,6 +27,7 @@ export {
 } from "./orders.js";
 export { createSeededRandom, type RandomSeed, type SeededRandom } from "./random.js";
 export {
+  buildIndependentAnswerKey,
   createOverchargeScenario,
   createUnderchargeScenario,
   DEFAULT_SCENARIO_GRACE_PERIOD_MS,
@@ -37,4 +44,5 @@ export {
   type SimulatedPriceSnapshot,
   type SimulatedScenario,
   type UnderchargeScenarioOptions,
+  type VariantObservedBounds,
 } from "./scenarios.js";

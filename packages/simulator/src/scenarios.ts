@@ -247,27 +247,50 @@ function computeIndependentLineDifference(
   return { owedAmount: 0, merchantLossAmount: 0 };
 }
 
-function classifyOrderLineInExactScenario(
+export interface VariantObservedBounds {
+  readonly startEarliestMs: number;
+  readonly startLatestMs: number;
+  readonly fixEarliestMs: number;
+  readonly fixLatestMs: number;
+}
+
+function classifyOrderLineByObservedBounds(
   line: SimulatedOrderLine,
   order: SimulatedOrder,
   wrongPricesByVariant: ReadonlyMap<string, SimulatedMoney>,
-  mistakeStartedAtMs: number,
-  mistakeFixedAtMs: number,
+  boundsByVariant: ReadonlyMap<string, VariantObservedBounds>,
   gracePeriodMs: number,
 ): ExpectedConfidence | null {
   const wrongPrice = wrongPricesByVariant.get(line.variantId);
-  if (wrongPrice === undefined || line.unitPriceCharged.amount !== wrongPrice.amount) {
+  const bounds = boundsByVariant.get(line.variantId);
+  if (
+    wrongPrice === undefined ||
+    bounds === undefined ||
+    line.unitPriceCharged.amount !== wrongPrice.amount
+  ) {
     return null;
   }
 
-  if (order.placedAtMs >= mistakeStartedAtMs && order.placedAtMs < mistakeFixedAtMs) {
+  // Only timestamps strictly after startLatestMs (inclusive) and before fixEarliestMs (exclusive)
+  // were certainly exposed to the wrong price.
+  if (
+    bounds.startLatestMs < bounds.fixEarliestMs &&
+    order.placedAtMs >= bounds.startLatestMs &&
+    order.placedAtMs < bounds.fixEarliestMs
+  ) {
     return "confirmed";
+  }
+
+  // Uncertain leading/trailing edges (or full uncertain span when start and fix overlap)
+  // and post-fix grace period [fixLatestMs, fixLatestMs + gracePeriodMs) are possible matches.
+  if (order.placedAtMs >= bounds.startEarliestMs && order.placedAtMs < bounds.fixLatestMs) {
+    return "possible";
   }
 
   if (
     gracePeriodMs > 0 &&
-    order.placedAtMs >= mistakeFixedAtMs &&
-    order.placedAtMs < mistakeFixedAtMs + gracePeriodMs
+    order.placedAtMs >= bounds.fixLatestMs &&
+    order.placedAtMs < bounds.fixLatestMs + gracePeriodMs
   ) {
     return "possible";
   }
@@ -297,13 +320,16 @@ function computeOrderTotalsForLines(
   return { finalOwed: owed, needsReview, wasCapped };
 }
 
-function buildIndependentAnswerKey(
+/**
+ * Independent ground-truth answer key builder shared by exact and messy scenarios.
+ * Does not import or invoke @makegood/core.
+ */
+export function buildIndependentAnswerKey(
   orders: readonly SimulatedOrder[],
   currency: string,
   intendedPricesByVariant: ReadonlyMap<string, SimulatedMoney>,
   wrongPricesByVariant: ReadonlyMap<string, SimulatedMoney>,
-  mistakeStartedAtMs: number,
-  mistakeFixedAtMs: number,
+  boundsByVariant: ReadonlyMap<string, VariantObservedBounds>,
   gracePeriodMs: number,
 ): ScenarioAnswerKey {
   const expectedLines: ExpectedLineAnswer[] = [];
@@ -326,12 +352,11 @@ function buildIndependentAnswerKey(
     let hasConfirmed = false;
 
     for (const line of order.lines) {
-      const confidence = classifyOrderLineInExactScenario(
+      const confidence = classifyOrderLineByObservedBounds(
         line,
         order,
         wrongPricesByVariant,
-        mistakeStartedAtMs,
-        mistakeFixedAtMs,
+        boundsByVariant,
         gracePeriodMs,
       );
       if (confidence === null) {
@@ -560,13 +585,22 @@ function buildScenario(
     },
   });
 
+  const exactBoundsByVariant = new Map<string, VariantObservedBounds>();
+  for (const variantId of affectedVariantIds) {
+    exactBoundsByVariant.set(variantId, {
+      startEarliestMs: mistakeStartedAtMs,
+      startLatestMs: mistakeStartedAtMs,
+      fixEarliestMs: mistakeFixedAtMs,
+      fixLatestMs: mistakeFixedAtMs,
+    });
+  }
+
   const answerKey = buildIndependentAnswerKey(
     orders,
     catalog.currency,
     intendedPricesByVariant,
     wrongPricesByVariant,
-    mistakeStartedAtMs,
-    mistakeFixedAtMs,
+    exactBoundsByVariant,
     gracePeriodMs,
   );
 
