@@ -1,5 +1,5 @@
 import { createMoney } from "@makegood/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   getPriceIntervalsForVariant,
   listChangesForStore,
@@ -18,31 +18,31 @@ const T_15_30 = Date.UTC(2026, 11, 30, 15, 30, 0);
 const T_16_00 = Date.UTC(2026, 11, 30, 16, 0, 0);
 
 describe("Store price history and changes repository", () => {
-  const openDbs: TestDatabase[] = [];
+  let handle: TestDatabase;
 
-  afterEach(async () => {
-    while (openDbs.length > 0) {
-      const handle = openDbs.pop();
-      if (handle !== undefined) {
-        await handle.close();
-      }
-    }
+  beforeAll(async () => {
+    handle = await createTestDatabase();
   });
 
-  async function setupDbWithStore(storeId = "store_1"): Promise<TestDatabase> {
-    const handle = await createTestDatabase();
-    openDbs.push(handle);
+  afterAll(async () => {
+    await handle.close();
+  });
+
+  beforeEach(async () => {
+    await handle.reset();
+  });
+
+  async function seedStore(storeId = "store_1"): Promise<void> {
     await createStore(handle.db, {
       id: storeId,
       shopDomain: `${storeId}.myshopify.com`,
       currency: "USD",
       connectedAtMs: T_12_00,
     });
-    return handle;
   }
 
   it("saves a catalog snapshot and builds initial open-ended price intervals idempotently", async () => {
-    const handle = await setupDbWithStore();
+    await seedStore();
 
     const first = await saveCatalogSnapshot(handle.db, "store_1", [
       { variantId: "var_1", price: createMoney(10_000, "USD"), capturedAtMs: T_12_00 },
@@ -77,7 +77,7 @@ describe("Store price history and changes repository", () => {
   });
 
   it("persists exact and uncertain changes with agent metadata and rehydrates certain/uncertain parts", async () => {
-    const handle = await setupDbWithStore();
+    await seedStore();
 
     await saveCatalogSnapshot(handle.db, "store_1", [
       { variantId: "var_1", price: createMoney(10_000, "USD"), capturedAtMs: T_12_00 },
@@ -149,15 +149,15 @@ describe("Store price history and changes repository", () => {
   });
 
   it("converges to identical price intervals when changes arrive out of order and duplicated", async () => {
-    const dbOrdered = await setupDbWithStore("store_ordered");
-    const dbMessy = await setupDbWithStore("store_messy");
+    await seedStore("store_ordered");
+    await seedStore("store_messy");
 
-    await saveCatalogSnapshot(dbOrdered.db, "store_ordered", [
+    await saveCatalogSnapshot(handle.db, "store_ordered", [
       { variantId: "var_1", price: createMoney(10_000, "USD"), capturedAtMs: T_12_00 },
     ]);
-    await recordPriceChanges(dbOrdered.db, "store_ordered", [
+    await recordPriceChanges(handle.db, "store_ordered", [
       {
-        id: "c1",
+        id: "c1_ord",
         variantId: "var_1",
         previousPrice: createMoney(10_000, "USD"),
         newPrice: createMoney(11_000, "USD"),
@@ -166,7 +166,7 @@ describe("Store price history and changes repository", () => {
         sourceEventId: "evt_1",
       },
       {
-        id: "c2",
+        id: "c2_ord",
         variantId: "var_1",
         previousPrice: createMoney(11_000, "USD"),
         newPrice: createMoney(10_000, "USD"),
@@ -176,12 +176,12 @@ describe("Store price history and changes repository", () => {
       },
     ]);
 
-    // Deliver the fix FIRST, then a duplicate fix, then a redundant mid-window check, then the start webhook, then a duplicate start!
-    await saveCatalogSnapshot(dbMessy.db, "store_messy", [
+    // Deliver the fix FIRST, then a duplicate fix, then a redundant mid-window check, then the start webhook!
+    await saveCatalogSnapshot(handle.db, "store_messy", [
       { variantId: "var_1", price: createMoney(10_000, "USD"), capturedAtMs: T_12_00 },
     ]);
-    await recordPriceChange(dbMessy.db, "store_messy", {
-      id: "c2",
+    await recordPriceChange(handle.db, "store_messy", {
+      id: "c2_messy",
       variantId: "var_1",
       previousPrice: createMoney(11_000, "USD"),
       newPrice: createMoney(10_000, "USD"),
@@ -189,7 +189,7 @@ describe("Store price history and changes repository", () => {
       source: "webhook:products/update",
       sourceEventId: "evt_2",
     });
-    const dupResult = await recordPriceChange(dbMessy.db, "store_messy", {
+    const dupResult = await recordPriceChange(handle.db, "store_messy", {
       id: "c2_retry",
       variantId: "var_1",
       previousPrice: createMoney(11_000, "USD"),
@@ -200,7 +200,7 @@ describe("Store price history and changes repository", () => {
     });
     expect(dupResult.insertedCount).toBe(0);
 
-    await recordPriceChange(dbMessy.db, "store_messy", {
+    await recordPriceChange(handle.db, "store_messy", {
       id: "c_redundant",
       variantId: "var_1",
       previousPrice: createMoney(11_000, "USD"),
@@ -209,8 +209,8 @@ describe("Store price history and changes repository", () => {
       source: "scheduled-check",
       sourceEventId: "evt_redundant",
     });
-    await recordPriceChange(dbMessy.db, "store_messy", {
-      id: "c1",
+    await recordPriceChange(handle.db, "store_messy", {
+      id: "c1_messy",
       variantId: "var_1",
       previousPrice: createMoney(10_000, "USD"),
       newPrice: createMoney(11_000, "USD"),
@@ -219,24 +219,17 @@ describe("Store price history and changes repository", () => {
       sourceEventId: "evt_1",
     });
 
-    const orderedIntervals = await getPriceIntervalsForVariant(
-      dbOrdered.db,
-      "store_ordered",
-      "var_1",
-    );
-    const messyIntervals = await getPriceIntervalsForVariant(dbMessy.db, "store_messy", "var_1");
+    const orderedIntervals = await getPriceIntervalsForVariant(handle.db, "store_ordered", "var_1");
+    const messyIntervals = await getPriceIntervalsForVariant(handle.db, "store_messy", "var_1");
 
-    expect(messyIntervals).toEqual(orderedIntervals);
+    expect(messyIntervals.map((i) => ({ ...i, sourceChangeId: null }))).toEqual(
+      orderedIntervals.map((i) => ({ ...i, sourceChangeId: null })),
+    );
   });
 
   it("keeps changes and price intervals strictly scoped per store", async () => {
-    const handle = await setupDbWithStore("store_a");
-    await createStore(handle.db, {
-      id: "store_b",
-      shopDomain: "store-b.myshopify.com",
-      currency: "USD",
-      connectedAtMs: T_12_00,
-    });
+    await seedStore("store_a");
+    await seedStore("store_b");
 
     await saveCatalogSnapshot(handle.db, "store_a", [
       { variantId: "var_shared", price: createMoney(10_000, "USD"), capturedAtMs: T_12_00 },

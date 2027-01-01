@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MIGRATIONS_FOLDER } from "./client.js";
 import {
   affectedLines,
@@ -44,24 +44,21 @@ const T_14_00 = new Date("2026-12-30T14:00:00.000Z");
 const T_16_00 = new Date("2026-12-30T16:00:00.000Z");
 
 describe("Database schema and SQL migrations", () => {
-  const openDbs: TestDatabase[] = [];
+  let handle: TestDatabase;
 
-  afterEach(async () => {
-    while (openDbs.length > 0) {
-      const handle = openDbs.pop();
-      if (handle !== undefined) {
-        await handle.close();
-      }
-    }
+  beforeAll(async () => {
+    handle = await createTestDatabase();
   });
 
-  async function setupDb(): Promise<TestDatabase> {
-    const handle = await createTestDatabase();
-    openDbs.push(handle);
-    return handle;
-  }
+  afterAll(async () => {
+    await handle.close();
+  });
 
-  async function seedStoreAndIncident(handle: TestDatabase): Promise<void> {
+  beforeEach(async () => {
+    await handle.reset();
+  });
+
+  async function seedStoreAndIncident(): Promise<void> {
     await handle.db.insert(stores).values({
       id: "store_1",
       shopDomain: "demo-shop.myshopify.com",
@@ -92,8 +89,6 @@ describe("Database schema and SQL migrations", () => {
   }
 
   it("applies generated SQL migrations cleanly, creates all 9 tables, and is idempotent", async () => {
-    const handle = await setupDb();
-
     const tablesResult = await handle.db.execute(sql`
       SELECT table_name
       FROM information_schema.tables
@@ -111,8 +106,6 @@ describe("Database schema and SQL migrations", () => {
   });
 
   it("stores no customer PII columns anywhere in the schema (AGENTS.md Rule 7)", async () => {
-    const handle = await setupDb();
-
     const columnsResult = await handle.db.execute(sql`
       SELECT table_name, column_name
       FROM information_schema.columns
@@ -128,8 +121,7 @@ describe("Database schema and SQL migrations", () => {
   });
 
   it("enforces human approval on recovery_plans via database CHECK constraint (Rule 4)", async () => {
-    const handle = await setupDb();
-    await seedStoreAndIncident(handle);
+    await seedStoreAndIncident();
 
     // Draft plan without approval succeeds.
     await handle.db.insert(recoveryPlans).values({
@@ -177,8 +169,7 @@ describe("Database schema and SQL migrations", () => {
   });
 
   it("prevents duplicate refunds per order per incident and duplicate idempotency keys (PRD 10.4)", async () => {
-    const handle = await setupDb();
-    await seedStoreAndIncident(handle);
+    await seedStoreAndIncident();
 
     await handle.db.insert(recoveryPlans).values({
       id: "plan_1",
@@ -244,8 +235,7 @@ describe("Database schema and SQL migrations", () => {
   });
 
   it("enforces non-negative integer money, valid time bounds, and unique affected lines", async () => {
-    const handle = await setupDb();
-    await seedStoreAndIncident(handle);
+    await seedStoreAndIncident();
 
     // Reject negative prices
     await expect(

@@ -7,6 +7,27 @@ export {
   type PostgresDb,
 } from "./client.js";
 export {
+  confirmIncident,
+  createIncident,
+  dismissIncident,
+  getIncidentById,
+  listAffectedLinesForIncident,
+  listAffectedOrdersForIncident,
+  listAuditEventsForStore,
+  listIncidentsForStore,
+  replaceAffectedLinesForIncident,
+  type AffectedLineRow,
+  type AffectedOrderSummary,
+  type AuditEventRow,
+  type ConfirmIncidentInput,
+  type CreateIncidentInput,
+  type DismissIncidentInput,
+  type IncidentRow,
+  type ListAffectedLinesOptions,
+  type ListIncidentsOptions,
+  type StoreAffectedLineInput,
+} from "./incidents-repo.js";
+export {
   getPriceIntervalsForVariant,
   listChangesForStore,
   listPriceIntervalsForStore,
