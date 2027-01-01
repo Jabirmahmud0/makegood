@@ -21,6 +21,16 @@ export {
   type RunNextJobResult,
 } from "./job-queue.js";
 export {
+  executeRecoveryAction,
+  runNextRecoveryJob,
+  type ExecuteRecoveryActionInput,
+  type ExecuteRecoveryActionResult,
+  type ExternalOrderRefund,
+  type IssueRefundRequest,
+  type IssueRefundResponse,
+  type RecoveryStoreGateway,
+} from "./recovery-executor.js";
+export {
   approveRecoveryPlan,
   computeOrderStateFingerprint,
   createDraftRecoveryPlan,
