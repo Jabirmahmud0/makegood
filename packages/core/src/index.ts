@@ -69,4 +69,13 @@ export {
   type PercentageDiscount,
   type PriceMistakeKind,
 } from "./refund-amount.js";
+export {
+  DEFAULT_INCIDENT_SUGGESTION_SETTINGS,
+  extractObservedChanges,
+  suggestIncidents,
+  type IncidentSuggestion,
+  type IncidentSuggestionSettings,
+  type IncidentSuggestionTrigger,
+  type ObservedPriceChange,
+} from "./suggest-incidents.js";
 export { createUtcTimeRange, isWithinUtcTimeRange, type UtcTimeRange } from "./time-range.js";
