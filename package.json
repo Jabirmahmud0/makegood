@@ -7,6 +7,7 @@
     "node": ">=22.0.0"
   },
   "scripts": {
+    "demo": "tsx packages/simulator/src/cli-demo.ts",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "pnpm -r typecheck",
@@ -14,10 +15,12 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "fast-check": "^5.0.1",
     "prettier": "^3.10.3",
+    "tsx": "^4.23.18",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.79.0",
     "vitest": "^5.1.2"

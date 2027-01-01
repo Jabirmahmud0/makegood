@@ -15,6 +15,22 @@ export {
   type WrongAmountDiscrepancy,
 } from "./accuracy-report.js";
 export {
+  DEFAULT_DEMO_AFFECTED_VARIANTS,
+  DEFAULT_DEMO_ORDER_COUNT,
+  DEFAULT_DEMO_PRESET,
+  DEFAULT_DEMO_SEED,
+  formatDemoHelp,
+  formatIncidentDemoReport,
+  formatSimulatedMoney,
+  parseDemoCliArgs,
+  runIncidentDemo,
+  type DemoOptions,
+  type DemoRunResult,
+  type DemoSampleOrder,
+  type DemoScenarioPreset,
+  type ParsedDemoCliArgs,
+} from "./demo.js";
+export {
   generateCatalog,
   type CatalogOptions,
   type SimulatedCatalog,
