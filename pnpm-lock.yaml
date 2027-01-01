@@ -39,6 +39,18 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.18))
 
+  apps/worker:
+    dependencies:
+      '@makegood/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@makegood/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.6.4)(@types/pg@8.23.1)(pg@8.23.1)
+
   packages/core: {}
 
   packages/db:

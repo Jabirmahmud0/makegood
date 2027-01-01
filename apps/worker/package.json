@@ -1,0 +1,18 @@
+{
+  "name": "@makegood/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@makegood/core": "workspace:*",
+    "@makegood/db": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  }
+}
