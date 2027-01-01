@@ -55,8 +55,12 @@ export {
 } from "./price-history.js";
 export {
   calculateLineRefund,
+  type FixedAmountDiscount,
+  type FreeShippingDiscount,
+  type LineDiscount,
   type LineRefundInput,
   type LineRefundResult,
+  type PercentageDiscount,
   type PriceMistakeKind,
 } from "./refund-amount.js";
 export { createUtcTimeRange, isWithinUtcTimeRange, type UtcTimeRange } from "./time-range.js";
