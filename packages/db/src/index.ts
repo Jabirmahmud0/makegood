@@ -2,9 +2,23 @@ export {
   createPostgresConnection,
   MIGRATIONS_FOLDER,
   migratePostgresDatabase,
+  type MakegoodDb,
   type PostgresConnection,
   type PostgresDb,
 } from "./client.js";
+export {
+  getPriceIntervalsForVariant,
+  listChangesForStore,
+  listPriceIntervalsForStore,
+  recordPriceChange,
+  recordPriceChanges,
+  saveCatalogSnapshot,
+  type ChangeRow,
+  type ListChangesOptions,
+  type PriceIntervalRow,
+  type RecordChangesResult,
+  type RecordPriceChangeInput,
+} from "./price-history-repo.js";
 export {
   affectedLines,
   auditEvents,
@@ -27,3 +41,11 @@ export {
   type StoredMoneyRecord,
   type StoreSettingsRecord,
 } from "./schema.js";
+export {
+  createStore,
+  DEFAULT_STORE_SETTINGS,
+  getStoreByDomain,
+  getStoreById,
+  type CreateStoreInput,
+  type StoreRecord,
+} from "./stores.js";

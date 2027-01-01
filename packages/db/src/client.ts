@@ -1,10 +1,13 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { type PgDatabase, type PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { drizzle as drizzlePg, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { migrate as migratePg } from "drizzle-orm/node-postgres/migrator";
 import { Pool, type PoolConfig } from "pg";
 import { schema } from "./schema.js";
 
+/** Common PostgreSQL Drizzle database interface shared by node-postgres, PGlite, and transactions. */
+export type MakegoodDb = PgDatabase<PgQueryResultHKT, typeof schema>;
 export type PostgresDb = NodePgDatabase<typeof schema>;
 
 export const MIGRATIONS_FOLDER = path.resolve(
