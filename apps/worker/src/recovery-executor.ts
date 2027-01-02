@@ -7,7 +7,7 @@ import {
   type MakegoodDb,
   type RecoveryActionStatus,
 } from "@makegood/db";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import {
   enqueueJob,
   PermanentJobError,
@@ -189,21 +189,42 @@ async function reconcileExistingRefunds(
   return { state: "not_found" };
 }
 
+const CLOSED_TERMINAL_STATUSES = new Set<RecoveryActionStatus>(["done", "conflict", "skipped"]);
+
 async function recordIntentTx(
   db: MakegoodDb,
   action: RecoveryActionRow,
   nowMs: number,
-): Promise<void> {
+): Promise<
+  { readonly recorded: true } | { readonly recorded: false; readonly current: RecoveryActionRow }
+> {
   const nowDate = new Date(nowMs);
-  await db.transaction(async (tx) => {
-    await tx
+  return db.transaction(async (tx) => {
+    const updated = await tx
       .update(recoveryActions)
       .set({
         status: "in_progress",
         intentRecordedAt: action.intentRecordedAt ?? nowDate,
         updatedAt: nowDate,
       })
-      .where(and(eq(recoveryActions.storeId, action.storeId), eq(recoveryActions.id, action.id)));
+      .where(
+        and(
+          eq(recoveryActions.storeId, action.storeId),
+          eq(recoveryActions.id, action.id),
+          inArray(recoveryActions.status, ["pending", "in_progress", "failed"]),
+        ),
+      )
+      .returning();
+
+    if (updated.length === 0) {
+      const latestRows = await tx
+        .select()
+        .from(recoveryActions)
+        .where(and(eq(recoveryActions.storeId, action.storeId), eq(recoveryActions.id, action.id)))
+        .limit(1);
+      const current = latestRows[0] ?? action;
+      return { recorded: false as const, current };
+    }
 
     await tx
       .update(recoveryPlans)
@@ -226,6 +247,8 @@ async function recordIntentTx(
           eq(incidents.status, "approved"),
         ),
       );
+
+    return { recorded: true as const };
   });
 }
 
@@ -276,6 +299,19 @@ async function finalizeActionStatus(
   const completedAt = nextStatus === "done" ? nowDate : null;
 
   await db.transaction(async (tx) => {
+    const existingRows = await tx
+      .select()
+      .from(recoveryActions)
+      .where(and(eq(recoveryActions.storeId, action.storeId), eq(recoveryActions.id, action.id)))
+      .limit(1)
+      .for("update");
+
+    const existing = existingRows[0];
+    // Never let a stale worker overwrite a closed terminal outcome (done/conflict/skipped).
+    if (existing !== undefined && CLOSED_TERMINAL_STATUSES.has(existing.status)) {
+      return;
+    }
+
     await tx
       .update(recoveryActions)
       .set({
@@ -287,22 +323,25 @@ async function finalizeActionStatus(
       })
       .where(and(eq(recoveryActions.storeId, action.storeId), eq(recoveryActions.id, action.id)));
 
-    await tx.insert(auditEvents).values({
-      id: `aud:${action.storeId}:${action.id}:${nextStatus}:${String(nowMs)}`,
-      storeId: action.storeId,
-      incidentId: action.incidentId,
-      actorType: "system",
-      actorId: "makegood-worker",
-      eventType: options.auditEventType,
-      detailsJson: {
-        actionId: action.id,
-        planId: action.planId,
-        actionType: action.actionType,
-        targetId: action.targetId,
-        status: nextStatus,
-        ...options.auditDetails,
-      },
-    });
+    await tx
+      .insert(auditEvents)
+      .values({
+        id: `aud:${action.storeId}:${action.id}:${nextStatus}:${String(nowMs)}`,
+        storeId: action.storeId,
+        incidentId: action.incidentId,
+        actorType: "system",
+        actorId: "makegood-worker",
+        eventType: options.auditEventType,
+        detailsJson: {
+          actionId: action.id,
+          planId: action.planId,
+          actionType: action.actionType,
+          targetId: action.targetId,
+          status: nextStatus,
+          ...options.auditDetails,
+        },
+      })
+      .onConflictDoNothing();
 
     await maybeCompletePlanTx(tx, action.storeId, action.planId, action.incidentId, nowDate);
   });
@@ -400,7 +439,17 @@ async function executeRestorePriceAction(
   }
 
   // Rule 5: persist intent BEFORE calling the outside store API.
-  await recordIntentTx(db, action, nowMs);
+  const intentResult = await recordIntentTx(db, action, nowMs);
+  if (!intentResult.recorded) {
+    return {
+      actionId: action.id,
+      actionType: action.actionType,
+      status: intentResult.current.status,
+      externalRef: intentResult.current.externalRef,
+      calledExternalMutation: false,
+      message: `Action "${action.id}" was already moved to "${intentResult.current.status}" by another worker.`,
+    };
+  }
 
   try {
     await gateway.setVariantPrice(
@@ -636,7 +685,17 @@ async function executeRefundOrderAction(
   }
 
   // Rule 5: persist intent to the database BEFORE calling the outside refund service.
-  await recordIntentTx(db, action, nowMs);
+  const intentResult = await recordIntentTx(db, action, nowMs);
+  if (!intentResult.recorded) {
+    return {
+      actionId: action.id,
+      actionType: action.actionType,
+      status: intentResult.current.status,
+      externalRef: intentResult.current.externalRef,
+      calledExternalMutation: false,
+      message: `Action "${action.id}" was already moved to "${intentResult.current.status}" by another worker.`,
+    };
+  }
 
   let response: IssueRefundResponse;
   try {
