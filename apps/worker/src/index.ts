@@ -22,6 +22,8 @@ export {
 } from "./job-queue.js";
 export {
   executeRecoveryAction,
+  listActionsNeedingReview,
+  resolveActionNeedsReview,
   runNextRecoveryJob,
   type ExecuteRecoveryActionInput,
   type ExecuteRecoveryActionResult,
@@ -29,6 +31,8 @@ export {
   type IssueRefundRequest,
   type IssueRefundResponse,
   type RecoveryStoreGateway,
+  type ResolveReviewDecision,
+  type ResolveReviewResult,
 } from "./recovery-executor.js";
 export {
   approveRecoveryPlan,
