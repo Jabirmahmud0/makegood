@@ -47,14 +47,20 @@ export type AuthenticateResult =
       readonly error: string;
     };
 
-// Ephemeral per-process signing key used only in non-production when MAKEGOOD_SESSION_SECRET is unset.
-let ephemeralDevSecret: string | null = null;
+// Store the ephemeral dev signing key on globalThis so Next.js route handlers and Server Component
+// bundles in the same Node process share one signing key when MAKEGOOD_SESSION_SECRET is unset.
+const EPHEMERAL_DEV_SECRET_KEY = Symbol.for("makegood.ephemeralDevSessionSecret");
+
+interface GlobalWithEphemeralSecret {
+  [EPHEMERAL_DEV_SECRET_KEY]?: string;
+}
 
 function getOrCreateEphemeralDevSecret(): string {
-  if (ephemeralDevSecret === null) {
-    ephemeralDevSecret = randomBytes(32).toString("base64url");
+  const globalStore = globalThis as GlobalWithEphemeralSecret;
+  if (typeof globalStore[EPHEMERAL_DEV_SECRET_KEY] !== "string") {
+    globalStore[EPHEMERAL_DEV_SECRET_KEY] = randomBytes(32).toString("base64url");
   }
-  return ephemeralDevSecret;
+  return globalStore[EPHEMERAL_DEV_SECRET_KEY];
 }
 
 function sha256Buffer(value: string): Buffer {

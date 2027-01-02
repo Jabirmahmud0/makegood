@@ -167,9 +167,12 @@ describe("Web operator authentication and signed sessions", () => {
 
   it("supports local demo mode without hardcoded secrets in non-production", () => {
     const devConfig = resolveAuthConfig({ NODE_ENV: "test" });
+    const devConfigSecondRead = resolveAuthConfig({ NODE_ENV: "development" });
     expect(devConfig.misconfiguredReason).toBeNull();
     expect(devConfig.passcodeRequired).toBe(false);
     expect(devConfig.sessionSecret).not.toBeNull();
+    // Shared across bundles in the same Node process via globalThis Symbol.
+    expect(devConfigSecondRead.sessionSecret).toBe(devConfig.sessionSecret);
 
     const result = authenticateOperator(
       { actorId: "local_owner", storeId: "store_demo" },

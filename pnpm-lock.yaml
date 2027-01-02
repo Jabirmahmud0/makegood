@@ -41,6 +41,15 @@ importers:
 
   apps/web:
     dependencies:
+      '@makegood/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@makegood/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@makegood/simulator':
+        specifier: workspace:*
+        version: link:../../packages/simulator
       next:
         specifier: ^16.5.3
         version: 16.5.3(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
