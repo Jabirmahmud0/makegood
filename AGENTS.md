@@ -43,5 +43,6 @@ pnpm test
 
 - One commit per completed step, using the message in the build plan.
 - Messages contain a subject and, if useful, a short body. No trailers.
+- Present the commit message in a fenced `text` code block so it can be copied in one click.
 - Show the changed files and wait for approval before committing or pushing.
 - Never force-push or rewrite pushed history.
